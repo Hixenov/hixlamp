@@ -18,7 +18,7 @@ pub fn create(size: i32, enabled: bool, signal: Signal) -> HICON {
         (false, _) => None,
         (true, Signal::Idle) => Some(OFF),
         (true, Signal::Working) => Some(WORKING),
-        (true, Signal::NeedsYou) => Some(NEEDS_YOU),
+        (true, Signal::Finished | Signal::Asking) => Some(NEEDS_YOU),
     };
     let pixels = draw(size, lamp);
     let mask = vec![0u8; (size as usize).div_ceil(16) * 2 * size as usize];

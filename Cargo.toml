@@ -2,7 +2,7 @@
 name = "hixlamp"
 version = "0.1.0"
 edition = "2024"
-description = "Shows Claude Code's state on the Caps Lock light"
+description = "The Caps Lock light calls you when Claude Code needs you"
 publish = false
 
 [dependencies]

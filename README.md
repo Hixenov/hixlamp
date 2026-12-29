@@ -1,14 +1,14 @@
 # HixLamp
 
-Shows on the Caps Lock light what Claude Code is doing. For Windows. Caps Lock itself is never switched.
+The Caps Lock light calls you when Claude Code needs you. For Windows. Caps Lock itself is never switched.
 
 | Light | Meaning |
 | --- | --- |
-| Blinks slowly | Claude is working |
-| Two short flashes, a pause, again and again | Claude is done or needs an answer |
-| As usual | Nothing is happening |
+| Blinks slowly | Claude is waiting for your answer |
+| Two short flashes, a pause, again and again | Claude is done |
+| As usual | Claude is working, or nothing is happening |
 
-The double flash stops when you open the window with that session or press `Ctrl+Alt+L`.
+The blinking stops when you open the window with that session or press `Ctrl+Alt+L`.
 
 ## Install
 
@@ -25,6 +25,6 @@ Then click the key icon in the tray and choose "Подключить Claude Code
 
 ## Develop
 
-`cargo test` runs everything that needs no keyboard. `HIXLAMP_HOME` moves the program's folder, so a trial copy doesn't see real sessions. See [the design](docs/design.md) (Russian).
+`cargo test` runs everything that needs no keyboard. `HIXLAMP_HOME` moves the program's folder, so a trial copy doesn't see real sessions. Quit the installed copy first: only one runs at a time. See [the design](docs/design.md) (Russian).
 
 The idea comes from [Caps Pulse](https://github.com/ilyamiskov/caps-pulse) for Mac. No code, design or icons were taken from it.

@@ -113,13 +113,15 @@ pub struct Session {
     pub family: Vec<Process>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// In order of importance: the highest of all sessions wins.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Signal {
     #[default]
     Idle,
+    /// Shown on the tray icon only. The light calls just when you are needed.
     Working,
-    /// Finished or waiting for an answer.
-    NeedsYou,
+    Finished,
+    Asking,
 }
 
 /// Remembers which events the user has already seen.
@@ -138,16 +140,19 @@ impl Tracker {
                 self.seen.insert(session.id.clone(), session.stamp);
             }
         }
-        let mut signal = Signal::Idle;
-        for session in sessions {
-            let seen = self.seen.get(&session.id) == Some(&session.stamp);
-            match (session.phase, seen) {
-                (Phase::Asking | Phase::Finished, false) => return Signal::NeedsYou,
-                (Phase::Working, _) | (Phase::Asking, true) => signal = Signal::Working,
-                (Phase::Finished, true) => {}
-            }
-        }
-        signal
+        sessions
+            .iter()
+            .map(|session| {
+                let seen = self.seen.get(&session.id) == Some(&session.stamp);
+                match (session.phase, seen) {
+                    (Phase::Asking, false) => Signal::Asking,
+                    (Phase::Finished, false) => Signal::Finished,
+                    (Phase::Working, _) | (Phase::Asking, true) => Signal::Working,
+                    (Phase::Finished, true) => Signal::Idle,
+                }
+            })
+            .max()
+            .unwrap_or_default()
     }
 }
 
@@ -223,11 +228,16 @@ mod tests {
     }
 
     #[test]
-    fn needing_you_beats_working() {
+    fn asking_beats_finished_and_finished_beats_working() {
         let mut tracker = Tracker::default();
-        let both = [session("a", Phase::Working, 1), session("b", Phase::Finished, 1)];
-        assert_eq!(tracker.signal(&both, |_| false), Signal::NeedsYou);
-        assert_eq!(tracker.signal(&both[..1], |_| false), Signal::Working);
+        let all = [
+            session("a", Phase::Working, 1),
+            session("b", Phase::Finished, 1),
+            session("c", Phase::Asking, 1),
+        ];
+        assert_eq!(tracker.signal(&all, |_| false), Signal::Asking);
+        assert_eq!(tracker.signal(&all[..2], |_| false), Signal::Finished);
+        assert_eq!(tracker.signal(&all[..1], |_| false), Signal::Working);
         assert_eq!(tracker.signal(&[], |_| false), Signal::Idle);
     }
 
@@ -237,7 +247,7 @@ mod tests {
         let done = [session("a", Phase::Finished, 1)];
         assert_eq!(tracker.signal(&done, |_| true), Signal::Idle);
         assert_eq!(tracker.signal(&done, |_| false), Signal::Idle);
-        assert_eq!(tracker.signal(&[session("a", Phase::Finished, 2)], |_| false), Signal::NeedsYou);
+        assert_eq!(tracker.signal(&[session("a", Phase::Finished, 2)], |_| false), Signal::Finished);
     }
 
     #[test]
@@ -252,7 +262,7 @@ mod tests {
     fn looking_at_one_window_does_not_silence_another() {
         let mut tracker = Tracker::default();
         let two = [session("a", Phase::Finished, 1), session("b", Phase::Finished, 1)];
-        assert_eq!(tracker.signal(&two, |s| s.id == "b"), Signal::NeedsYou);
+        assert_eq!(tracker.signal(&two, |s| s.id == "b"), Signal::Finished);
         assert_eq!(tracker.signal(&two, |s| s.id == "a"), Signal::Idle);
     }
 }

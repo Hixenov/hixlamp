@@ -35,7 +35,9 @@ const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 /// How often sessions are looked at. The light itself is timed more finely.
 const POLL: Duration = Duration::from_millis(250);
 const RESCAN: Duration = Duration::from_secs(5);
-const TEST: Duration = Duration::from_secs(5);
+/// Both signals, one after the other.
+const TEST: Duration = Duration::from_millis(7700);
+const TEST_SECOND_PART: Duration = Duration::from_millis(4900);
 /// After this long without a key or the mouse, nobody is looking at the window.
 const AWAY_MS: u32 = 30_000;
 
@@ -172,11 +174,8 @@ impl App {
         if self.test_until.is_some_and(|until| now >= until) {
             self.test_until = None;
         }
-        let signal = match (self.test_until, self.enabled) {
-            (Some(_), _) => Signal::NeedsYou,
-            (None, true) => self.status,
-            (None, false) => Signal::Idle,
-        };
+        let test_left = self.test_until.map(|until| until - now);
+        let signal = for_light(self.status, self.enabled, test_left);
         if signal != self.shown {
             self.shown = signal;
             self.since = now;
@@ -217,7 +216,8 @@ impl App {
             (false, _) => "HixLamp: выключено",
             (true, Signal::Idle) => "HixLamp: всё спокойно",
             (true, Signal::Working) => "HixLamp: Claude работает",
-            (true, Signal::NeedsYou) => "HixLamp: Claude закончил или ждёт ответа",
+            (true, Signal::Finished) => "HixLamp: Claude закончил",
+            (true, Signal::Asking) => "HixLamp: Claude ждёт ответа",
         };
         let old = std::mem::replace(&mut self.icon, icon::create(self.icon_size, self.enabled, self.status));
         let mut data = self.icon_data();
@@ -288,7 +288,8 @@ fn open_menu(window: HWND) {
         _ if !connected => "Claude Code не подключён",
         Signal::Idle => "Всё спокойно",
         Signal::Working => "Claude работает",
-        Signal::NeedsYou => "Claude закончил или ждёт ответа",
+        Signal::Finished => "Claude закончил",
+        Signal::Asking => "Claude ждёт ответа",
     };
     let seen = if hotkey { "Ctrl+Alt+L: прекратить мигание" } else { "Ctrl+Alt+L занято другой программой" };
     let connect = if connected { "Отключить Claude Code" } else { "Подключить Claude Code" };
@@ -367,6 +368,17 @@ fn tell(window: HWND, text: &str, icon: MESSAGEBOX_STYLE) {
     unsafe { MessageBoxW(window, wide(text).as_ptr(), wide(TITLE).as_ptr(), icon | MB_SETFOREGROUND) };
 }
 
+/// The light calls only when the user is needed. A test shows both signals,
+/// even when the program is switched off.
+fn for_light(status: Signal, enabled: bool, test_left: Option<Duration>) -> Signal {
+    match test_left {
+        Some(left) if left > TEST_SECOND_PART => Signal::Asking,
+        Some(_) => Signal::Finished,
+        None if enabled && status > Signal::Working => status,
+        None => Signal::Idle,
+    }
+}
+
 /// The lights that would be on without this program.
 fn lock_keys() -> u16 {
     [(VK_CAPITAL, CAPS), (VK_NUMLOCK, NUM), (VK_SCROLL, SCROLL)]
@@ -409,4 +421,26 @@ fn set_autostart(on: bool) -> bool {
 
 fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain([0]).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_light_is_quiet_while_claude_works() {
+        assert_eq!(for_light(Signal::Idle, true, None), Signal::Idle);
+        assert_eq!(for_light(Signal::Working, true, None), Signal::Idle);
+        assert_eq!(for_light(Signal::Finished, true, None), Signal::Finished);
+        assert_eq!(for_light(Signal::Asking, true, None), Signal::Asking);
+        assert_eq!(for_light(Signal::Asking, false, None), Signal::Idle);
+    }
+
+    #[test]
+    fn a_test_shows_both_signals() {
+        for enabled in [true, false] {
+            assert_eq!(for_light(Signal::Working, enabled, Some(TEST)), Signal::Asking);
+            assert_eq!(for_light(Signal::Working, enabled, Some(TEST_SECOND_PART)), Signal::Finished);
+        }
+    }
 }
