@@ -22,7 +22,7 @@ You need [Rust](https://rustup.rs).
 
 **HixOS:** the package `hixlamp`.
 
-**macOS (trial, never tried on a real keyboard)**
+**macOS (trial: tested only on a virtual Mac, not on a real keyboard)**
 
 ```sh
 ./scripts/install-macos.sh
