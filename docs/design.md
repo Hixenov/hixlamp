@@ -84,7 +84,7 @@ Codex, обычный чат Claude, подсветка RGB, автообнов�
 | Лампочка | `IOCTL_KEYBOARD_SET_INDICATORS` | logind, `SetBrightness` | свойство `HIDCapsLockLED` драйвера клавиатуры |
 | Caps Lock, окно впереди | Win32 | протоколы KWin | CoreGraphics, NSWorkspace |
 | Иконка | трей | StatusNotifierItem | строка меню |
-| `Ctrl+Alt+L` | сама программа | KDE запускает `hixlamp --seen` | сама программа |
+| `Ctrl+Alt+L` | сама программа | KDE запускает `hixlamp --seen`, сочетание записано в ярлыке | сама программа |
 | Своя папка | `%USERPROFILE%\.hixlamp` | `~/.local/state/hixlamp` | `~/.hixlamp` |
 
 Права администратора не нужны нигде, нажатия клавиш программа не читает. Клавиатуру можно отключить и подключить на ходу.

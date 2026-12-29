@@ -6,6 +6,13 @@ Comment[ru]=Лампочка Caps Lock зовёт, когда вы нужны Cl
 Exec=/usr/bin/hixlamp
 Icon=hixlamp
 Categories=Utility;
+Actions=seen;
 # KWin tells which window is in front, and whether Caps Lock is on, only to
 # programs that ask for it here. The path in Exec has to be complete.
 X-KDE-Wayland-Interfaces=org_kde_plasma_window_management,org_kde_kwin_keystate
+
+[Desktop Action seen]
+Name=Stop blinking
+Name[ru]=Прекратить мигание
+Exec=/usr/bin/hixlamp --seen
+X-KDE-Shortcuts=Ctrl+Alt+L
