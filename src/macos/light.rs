@@ -16,7 +16,11 @@ const RESCAN: Duration = Duration::from_secs(5);
 
 #[link(name = "IOKit", kind = "framework")]
 unsafe extern "C" {
-    fn IOHIDEventSystemClientCreateSimpleClient(allocator: *const c_void) -> *mut CFType;
+    fn IOHIDEventSystemClientCreateWithType(
+        allocator: *const c_void,
+        kind: u32,
+        attributes: *const c_void,
+    ) -> *mut CFType;
     fn IOHIDEventSystemClientCopyServices(client: &CFType) -> *mut CFArray;
     fn IOHIDServiceClientConformsTo(service: *const c_void, page: u32, usage: u32) -> u8;
     fn IOHIDServiceClientSetProperty(service: *const c_void, key: &CFString, value: &CFString) -> u8;
@@ -32,8 +36,10 @@ struct Keyboards {
 
 impl Keyboards {
     fn find() -> Option<Self> {
+        // Gets no events. The documented kind of client doesn't reach the switch.
+        const PASSIVE: u32 = 2;
         unsafe {
-            let client = IOHIDEventSystemClientCreateSimpleClient(std::ptr::null());
+            let client = IOHIDEventSystemClientCreateWithType(std::ptr::null(), PASSIVE, std::ptr::null());
             let client = CFRetained::from_raw(NonNull::new(client)?);
             let services = NonNull::new(IOHIDEventSystemClientCopyServices(&client))?;
             Some(Keyboards { services: CFRetained::from_raw(services), _client: client })
@@ -48,11 +54,11 @@ impl Keyboards {
             .filter(|service| unsafe { IOHIDServiceClientConformsTo(*service, GENERIC_DESKTOP, KEYBOARD) != 0 })
     }
 
-    fn set(&self, value: &str) {
+    /// Returns how many keyboards took it.
+    fn set(&self, value: &str) -> usize {
         let (key, value) = (CFString::from_str(SWITCH), CFString::from_str(value));
-        for service in self.each() {
-            unsafe { IOHIDServiceClientSetProperty(service, &key, &value) };
-        }
+        let set = |service: &_| unsafe { IOHIDServiceClientSetProperty(*service, &key, &value) != 0 };
+        self.each().filter(set).count()
     }
 }
 
@@ -61,6 +67,8 @@ pub struct Lights {
     keyboards: Option<Keyboards>,
     scanned: Option<Instant>,
     shown: Option<bool>,
+    /// How many keyboards took the last change.
+    pub taken: usize,
 }
 
 impl Lights {
@@ -75,7 +83,7 @@ impl Lights {
         if self.shown != Some(on)
             && let Some(keyboards) = &self.keyboards
         {
-            keyboards.set(if on { "On" } else { "Off" });
+            self.taken = keyboards.set(if on { "On" } else { "Off" });
             self.shown = Some(on);
         }
     }
