@@ -1,9 +1,7 @@
 //! The tray icon: a key with a lamp on it, drawn in code.
 
+use crate::app::View;
 use crate::session::Signal;
-use std::ptr::null_mut;
-use windows_sys::Win32::Graphics::Gdi::{CreateBitmap, DeleteObject};
-use windows_sys::Win32::UI::WindowsAndMessaging::{CreateIconIndirect, HICON, ICONINFO};
 
 type Color = [f32; 3];
 
@@ -13,32 +11,13 @@ const OFF: Color = [148.0, 156.0, 172.0];
 const WORKING: Color = [94.0, 234.0, 160.0];
 const NEEDS_YOU: Color = [255.0, 184.0, 77.0];
 
-pub fn create(size: i32, enabled: bool, signal: Signal) -> HICON {
-    let lamp = match (enabled, signal) {
-        (false, _) => None,
-        (true, Signal::Idle) => Some(OFF),
-        (true, Signal::Working) => Some(WORKING),
-        (true, Signal::Finished | Signal::Asking) => Some(NEEDS_YOU),
-    };
-    let pixels = draw(size, lamp);
-    let mask = vec![0u8; (size as usize).div_ceil(16) * 2 * size as usize];
-    unsafe {
-        let info = ICONINFO {
-            fIcon: 1,
-            xHotspot: 0,
-            yHotspot: 0,
-            hbmMask: CreateBitmap(size, size, 1, 1, mask.as_ptr().cast()),
-            hbmColor: CreateBitmap(size, size, 1, 32, pixels.as_ptr().cast()),
-        };
-        let icon = CreateIconIndirect(&info);
-        DeleteObject(info.hbmMask);
-        DeleteObject(info.hbmColor);
-        if icon.is_null() { null_mut() } else { icon }
-    }
-}
-
-/// Blue, green, red, alpha for each pixel. Without a lamp, only the outline.
-fn draw(size: i32, lamp: Option<Color>) -> Vec<u8> {
+/// Red, green, blue, alpha for each pixel. Switched off, only the outline.
+pub fn draw(size: i32, view: View) -> Vec<u8> {
+    let lamp = view.enabled.then_some(match view.status {
+        Signal::Idle => OFF,
+        Signal::Working => WORKING,
+        Signal::Finished | Signal::Asking => NEEDS_YOU,
+    });
     let unit = size as f32 / 16.0;
     let mut pixels = Vec::with_capacity((size * size * 4) as usize);
     for y in 0..size {
@@ -59,7 +38,7 @@ fn draw(size: i32, lamp: Option<Color>) -> Vec<u8> {
                 None => alpha *= 1.0 - inside,
             }
             let [r, g, b] = color.map(|c| c as u8);
-            pixels.extend([b, g, r, (alpha * 255.0) as u8]);
+            pixels.extend([r, g, b, (alpha * 255.0) as u8]);
         }
     }
     pixels
@@ -76,11 +55,12 @@ mod tests {
     #[test]
     fn the_lamp_is_in_the_middle_and_the_corners_are_clear() {
         for size in [16, 20, 24, 32, 48] {
-            let pixels = draw(size, Some(WORKING));
+            let pixels = draw(size, View { enabled: true, status: Signal::Working });
             let at = |x: i32, y: i32| &pixels[((y * size + x) * 4) as usize..][..4];
-            assert_eq!(at(size / 2, size / 2), [160, 234, 94, 255]);
+            assert_eq!(at(size / 2, size / 2), [94, 234, 160, 255]);
             assert_eq!(at(0, 0)[3], 0);
-            assert_eq!(draw(size, None)[((size / 2 * size + size / 2) * 4 + 3) as usize], 0);
+            let off = draw(size, View { enabled: false, status: Signal::Working });
+            assert_eq!(off[((size / 2 * size + size / 2) * 4 + 3) as usize], 0);
         }
     }
 }

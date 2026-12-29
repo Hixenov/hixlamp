@@ -24,11 +24,6 @@ const LED_USAGE_PAGE: u16 = 8;
 
 const IOCTL_KEYBOARD_SET_INDICATORS: u32 = 0x000B_0008;
 
-/// Which lights are on: KEYBOARD_*_LOCK_ON.
-pub const SCROLL: u16 = 1;
-pub const NUM: u16 = 2;
-pub const CAPS: u16 = 4;
-
 /// Windows sets the lights itself when a lock key is pressed, so ours are
 /// repeated now and then.
 const REPEAT: Duration = Duration::from_millis(500);
@@ -167,6 +162,7 @@ fn has_lights(path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::CAPS;
 
     #[test]
     fn writes_on_change_and_now_and_then() {

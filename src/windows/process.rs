@@ -2,10 +2,12 @@
 
 use crate::session::Process;
 use std::collections::HashMap;
+use std::time::Duration;
 use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
+use windows_sys::Win32::System::SystemInformation::GetTickCount;
 use windows_sys::Win32::System::Threading::{
     GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
 };
@@ -100,14 +102,14 @@ pub fn in_front() -> Option<u32> {
     (pid != 0).then_some(pid)
 }
 
-/// Milliseconds since the last key press or mouse movement.
-pub fn idle_ms() -> u32 {
+/// Time since the last key press or mouse movement.
+pub fn idle() -> Duration {
     let mut info = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
     unsafe {
         if GetLastInputInfo(&mut info) == 0 {
-            return 0;
+            return Duration::ZERO;
         }
-        windows_sys::Win32::System::SystemInformation::GetTickCount().wrapping_sub(info.dwTime)
+        Duration::from_millis(GetTickCount().wrapping_sub(info.dwTime).into())
     }
 }
 

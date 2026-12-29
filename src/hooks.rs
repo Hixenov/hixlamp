@@ -21,7 +21,7 @@ const EVENTS: [(&str, Option<&str>); 10] = [
 pub fn settings_file() -> Option<PathBuf> {
     let folder = match std::env::var_os("CLAUDE_CONFIG_DIR") {
         Some(folder) => PathBuf::from(folder),
-        None => PathBuf::from(std::env::var_os("USERPROFILE")?).join(".claude"),
+        None => std::env::home_dir()?.join(".claude"),
     };
     Some(folder.join("settings.json"))
 }
@@ -179,7 +179,7 @@ fn hooks_of(group: &Value) -> Option<&Vec<Value>> {
 fn is_ours(hook: &Value) -> bool {
     let program = hook.get("command").and_then(Value::as_str).unwrap_or("");
     let name = program.rsplit(['\\', '/']).next().unwrap_or("");
-    name.eq_ignore_ascii_case("hixlamp.exe")
+    (name.eq_ignore_ascii_case("hixlamp.exe") || name == "hixlamp")
         && hook
             .get("args")
             .and_then(Value::as_array)
@@ -251,6 +251,7 @@ mod tests {
     fn a_hook_sharing_our_group_stays() {
         let mut root = json!({"hooks": {"Stop": [{"hooks": [
             {"type": "command", "command": PROGRAM, "args": ["--hook"]},
+            {"type": "command", "command": "/usr/bin/hixlamp", "args": ["--hook"]},
             {"type": "command", "command": "other.exe"}
         ]}]}});
         remove(&mut root);

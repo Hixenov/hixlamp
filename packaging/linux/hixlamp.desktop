@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=HixLamp
+Comment=The Caps Lock light calls you when Claude Code needs you
+Comment[ru]=Лампочка Caps Lock зовёт, когда вы нужны Claude Code
+Exec=/usr/bin/hixlamp
+Icon=hixlamp
+Categories=Utility;
+# KWin tells which window is in front, and whether Caps Lock is on, only to
+# programs that ask for it here. The path in Exec has to be complete.
+X-KDE-Wayland-Interfaces=org_kde_plasma_window_management,org_kde_kwin_keystate

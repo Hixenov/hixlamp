@@ -1,13 +1,15 @@
 #![windows_subsystem = "windows"]
 
+mod app;
 mod hooks;
 mod icon;
-mod keyboard;
 mod pattern;
-mod process;
 mod session;
 mod store;
-mod tray;
+
+#[cfg_attr(windows, path = "windows/mod.rs")]
+#[cfg_attr(target_os = "linux", path = "linux/mod.rs")]
+mod platform;
 
 use session::{Action, Session};
 use std::io::Read;
@@ -20,8 +22,12 @@ fn main() {
             handle_hook();
         }
         // For updating the program: closes the copy in the tray.
-        Some("--quit") => tray::quit_running(),
-        _ => tray::run(),
+        Some("--quit") => platform::quit_running(),
+        #[cfg(unix)]
+        Some("--seen") => platform::acknowledge_running(),
+        #[cfg(unix)]
+        Some("--status") => platform::print_status(),
+        _ => platform::run(),
     }
 }
 
@@ -40,6 +46,6 @@ fn handle_hook() -> Option<()> {
         Action::Set(phase) => phase,
     };
     let stamp = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_nanos() as u64;
-    let (agent, family) = process::callers();
+    let (agent, family) = platform::callers();
     store::save(&dir, &Session { id, phase, stamp, agent, family }).ok()
 }

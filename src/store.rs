@@ -11,7 +11,12 @@ pub fn home() -> Option<PathBuf> {
     if let Some(home) = std::env::var_os("HIXLAMP_HOME") {
         return Some(home.into());
     }
-    Some(PathBuf::from(std::env::var_os("USERPROFILE")?).join(".hixlamp"))
+    if cfg!(target_os = "linux") {
+        let state = std::env::var_os("XDG_STATE_HOME").map(PathBuf::from);
+        let state = state.filter(|state| state.is_absolute());
+        return Some(state.or_else(|| Some(std::env::home_dir()?.join(".local/state")))?.join("hixlamp"));
+    }
+    Some(std::env::home_dir()?.join(".hixlamp"))
 }
 
 pub fn sessions_dir() -> Option<PathBuf> {

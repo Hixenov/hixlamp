@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=HixLamp: stop blinking
+Name[ru]=HixLamp: прекратить мигание
+Exec=/usr/bin/hixlamp --seen
+Icon=hixlamp
+NoDisplay=true
+X-KDE-Shortcuts=Ctrl+Alt+L
