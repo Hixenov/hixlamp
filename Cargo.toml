@@ -3,6 +3,8 @@ name = "hixlamp"
 version = "0.1.0"
 edition = "2024"
 description = "The Caps Lock light calls you when Claude Code needs you"
+license = "MIT"
+repository = "https://github.com/Hixenov/hixlamp"
 publish = false
 
 [dependencies]
