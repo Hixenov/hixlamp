@@ -1,10 +1,13 @@
 #![windows_subsystem = "windows"]
 
 mod hooks;
+mod icon;
+mod keyboard;
 mod pattern;
 mod process;
 mod session;
 mod store;
+mod tray;
 
 use session::{Action, Session};
 use std::io::Read;
@@ -16,7 +19,9 @@ fn main() {
         Some("--hook") => {
             handle_hook();
         }
-        _ => {}
+        // For updating the program: closes the copy in the tray.
+        Some("--quit") => tray::quit_running(),
+        _ => tray::run(),
     }
 }
 
