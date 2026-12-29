@@ -6,9 +6,12 @@ mod icon;
 mod pattern;
 mod session;
 mod store;
+#[cfg(unix)]
+mod unix;
 
 #[cfg_attr(windows, path = "windows/mod.rs")]
 #[cfg_attr(target_os = "linux", path = "linux/mod.rs")]
+#[cfg_attr(target_os = "macos", path = "macos/mod.rs")]
 mod platform;
 
 use session::{Action, Session};
@@ -27,6 +30,8 @@ fn main() {
         Some("--seen") => platform::acknowledge_running(),
         #[cfg(unix)]
         Some("--status") => platform::print_status(),
+        #[cfg(target_os = "macos")]
+        Some("--try-light") => platform::try_light(),
         _ => platform::run(),
     }
 }

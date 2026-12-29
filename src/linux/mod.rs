@@ -6,18 +6,19 @@ mod light;
 mod plasma;
 mod process;
 
+pub use crate::unix::{acknowledge_running, quit_running};
 pub use process::callers;
 
 use crate::app::{self, App, CAPS, Choice, Desktop, Entry, TITLE, View};
+use crate::icon;
 use crate::session::Session;
-use crate::{icon, store};
+use crate::unix::Running;
 use ksni::blocking::TrayMethods;
 use ksni::menu::{CheckmarkItem, MenuItem, StandardItem};
 use light::Lights;
 use plasma::Facts;
-use std::fs::{self, File};
+use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -69,15 +70,7 @@ impl Desktop for Linux {
 }
 
 pub fn run() {
-    // The lock goes away with the process, however it ends
-    let Some(_running) = lock() else { return };
-    take_request("quit");
-    take_request("seen");
-    let stop = Arc::new(AtomicBool::new(false));
-    for signal in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT, signal_hook::consts::SIGHUP] {
-        let _ = signal_hook::flag::register(signal, stop.clone());
-    }
-
+    let Some(running) = Running::new() else { return };
     let mut app = App::new(Linux::new());
     let (sender, choices) = mpsc::channel();
     let mut view = app.view();
@@ -108,7 +101,7 @@ pub fn run() {
                 }
             }
             Some(Choice::Exit) => break,
-            None if take_request("seen") => app.acknowledge(now),
+            None if running.is_seen() => app.acknowledge(now),
             None => app.tick(now),
         }
         if app.view() != view {
@@ -117,21 +110,11 @@ pub fn run() {
                 tray.update(|tray| tray.view = view);
             }
         }
-        if stop.load(Ordering::Relaxed) || take_request("quit") {
+        if running.should_stop() {
             break;
         }
     }
     app.release();
-}
-
-/// Asks a running copy to put the lights back and close.
-pub fn quit_running() {
-    request("quit");
-}
-
-/// Tells a running copy that the user has seen it. Bound to Ctrl+Alt+L.
-pub fn acknowledge_running() {
-    request("seen");
 }
 
 /// Prints what the program can see, for finding out why something is off.
@@ -140,25 +123,6 @@ pub fn print_status() {
     std::thread::sleep(std::time::Duration::from_secs(1));
     println!("{:?}", linux.facts.lock().unwrap());
     println!("caps light: {:?}", Lights::is_on());
-}
-
-fn lock() -> Option<File> {
-    let home = store::home()?;
-    fs::create_dir_all(&home).ok()?;
-    let file = File::create(home.join("running")).ok()?;
-    file.try_lock().ok()?;
-    Some(file)
-}
-
-/// A file that appears is a request, and taking it away answers it.
-fn request(name: &str) {
-    if let Some(home) = store::home() {
-        let _ = File::create(home.join(name));
-    }
-}
-
-fn take_request(name: &str) -> bool {
-    store::home().is_some_and(|home| fs::remove_file(home.join(name)).is_ok())
 }
 
 fn tell(text: &str) {
@@ -249,9 +213,6 @@ impl ksni::Tray for Tray {
             })
             .collect()
     }
-
-    /// Connection and autostart can have changed since the menu was built.
-    fn menu_about_to_show(&mut self) {}
 }
 
 fn send(choice: Choice) -> Box<dyn Fn(&mut Tray) + Send> {
