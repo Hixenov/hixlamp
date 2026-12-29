@@ -1,6 +1,6 @@
 //! The app itself: a tray icon with a menu, and a timer that runs the light.
 
-use crate::keyboard::{self, Keyboard};
+use crate::keyboard::{self, CAPS, Keyboard, NUM, SCROLL};
 use crate::session::{Signal, Tracker};
 use crate::{hooks, icon, pattern, process, store};
 use std::cell::RefCell;
@@ -17,7 +17,7 @@ use windows_sys::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, RegisterHotKey, VK_CAPITAL,
+    GetKeyState, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, RegisterHotKey, VK_CAPITAL, VK_NUMLOCK, VK_SCROLL,
 };
 use windows_sys::Win32::UI::Shell::{
     NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW, Shell_NotifyIconW,
@@ -193,17 +193,21 @@ impl App {
                 keyboard::refresh(&mut self.keyboards);
             }
             let ms = (now - self.since).as_millis() as u64;
-            self.light(pattern::lit(signal, ms, caps_lock()));
+            let locks = lock_keys();
+            let on = pattern::lit(signal, ms, locks & CAPS != 0);
+            self.light(if on { locks | CAPS } else { locks & !CAPS });
         }
     }
 
-    fn light(&mut self, on: bool) {
-        self.keyboards.retain(|keyboard| keyboard.set_caps_light(on));
+    fn light(&mut self, lights: u16) {
+        let now = Instant::now();
+        self.keyboards.retain_mut(|keyboard| keyboard.show(lights, now));
     }
 
     /// Lets the lights show the real Caps Lock again.
     fn release(&mut self) {
-        self.light(caps_lock());
+        self.keyboards.iter_mut().for_each(Keyboard::forget);
+        self.light(lock_keys());
         self.keyboards.clear();
         self.scanned = None;
     }
@@ -363,8 +367,12 @@ fn tell(window: HWND, text: &str, icon: MESSAGEBOX_STYLE) {
     unsafe { MessageBoxW(window, wide(text).as_ptr(), wide(TITLE).as_ptr(), icon | MB_SETFOREGROUND) };
 }
 
-fn caps_lock() -> bool {
-    unsafe { GetKeyState(VK_CAPITAL as i32) & 1 != 0 }
+/// The lights that would be on without this program.
+fn lock_keys() -> u16 {
+    [(VK_CAPITAL, CAPS), (VK_NUMLOCK, NUM), (VK_SCROLL, SCROLL)]
+        .into_iter()
+        .filter(|(key, _)| unsafe { GetKeyState(*key as i32) } & 1 != 0)
+        .fold(0, |lights, (_, light)| lights | light)
 }
 
 /// What Windows should run at sign-in.

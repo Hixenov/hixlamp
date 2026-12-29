@@ -2,6 +2,7 @@
 //! Windows keeps Caps Lock itself apart from its light, so typing isn't affected.
 
 use std::ptr::{null, null_mut};
+use std::time::{Duration, Instant};
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
     CM_GET_DEVICE_INTERFACE_LIST_PRESENT, CM_Get_Device_Interface_List_SizeW,
     CM_Get_Device_Interface_ListW, CR_SUCCESS,
@@ -22,20 +23,29 @@ const HID: &str = "{4d1e55b2-f16f-11cf-88cb-001111000030}";
 const LED_USAGE_PAGE: u16 = 8;
 
 const IOCTL_KEYBOARD_SET_INDICATORS: u32 = 0x000B_0008;
-const IOCTL_KEYBOARD_QUERY_INDICATORS: u32 = 0x000B_0040;
-const CAPS: u16 = 4;
+
+/// Which lights are on: KEYBOARD_*_LOCK_ON.
+pub const SCROLL: u16 = 1;
+pub const NUM: u16 = 2;
+pub const CAPS: u16 = 4;
+
+/// Windows sets the lights itself when a lock key is pressed, so ours are
+/// repeated now and then.
+const REPEAT: Duration = Duration::from_millis(500);
 
 /// KEYBOARD_INDICATOR_PARAMETERS
 #[repr(C)]
-#[derive(Default)]
 struct Indicators {
     unit: u16,
     lights: u16,
 }
 
 pub struct Keyboard {
-    pub path: String,
+    path: String,
     device: HANDLE,
+    /// Remembered here because USB keyboards can't tell: asked for their
+    /// lights, they always answer that all are off.
+    written: Option<(u16, Instant)>,
 }
 
 impl Drop for Keyboard {
@@ -45,35 +55,12 @@ impl Drop for Keyboard {
 }
 
 impl Keyboard {
-    /// Turns the Caps light on or off and leaves Num and Scroll as they are.
-    /// Writes only when something changes. `false`: the keyboard is gone.
-    pub fn set_caps_light(&self, on: bool) -> bool {
-        let Some(lights) = self.lights() else {
-            return false;
-        };
-        let wanted = if on { lights | CAPS } else { lights & !CAPS };
-        wanted == lights || self.write(wanted)
-    }
-
-    pub fn lights(&self) -> Option<u16> {
-        let (input, mut output, mut length) = (Indicators::default(), Indicators::default(), 0);
-        let size = size_of::<Indicators>() as u32;
-        let done = unsafe {
-            DeviceIoControl(
-                self.device,
-                IOCTL_KEYBOARD_QUERY_INDICATORS,
-                (&raw const input).cast(),
-                size,
-                (&raw mut output).cast(),
-                size,
-                &mut length,
-                null_mut(),
-            )
-        };
-        (done != 0).then_some(output.lights)
-    }
-
-    fn write(&self, lights: u16) -> bool {
+    /// Sets all lights at once. `false`: the keyboard is gone.
+    pub fn show(&mut self, lights: u16, now: Instant) -> bool {
+        if !is_due(self.written, lights, now) {
+            return true;
+        }
+        self.written = Some((lights, now));
         let (input, mut length) = (Indicators { unit: 0, lights }, 0);
         unsafe {
             DeviceIoControl(
@@ -88,6 +75,15 @@ impl Keyboard {
             ) != 0
         }
     }
+
+    /// Makes sure that the next `show` writes.
+    pub fn forget(&mut self) {
+        self.written = None;
+    }
+}
+
+fn is_due(written: Option<(u16, Instant)>, lights: u16, now: Instant) -> bool {
+    written.is_none_or(|(old, at)| old != lights || now - at >= REPEAT)
 }
 
 /// Finds connected keyboards, keeping those that are already open.
@@ -99,7 +95,7 @@ pub fn refresh(keyboards: &mut Vec<Keyboard>) {
             continue;
         }
         if let Some(device) = open(&path) {
-            keyboards.push(Keyboard { path, device });
+            keyboards.push(Keyboard { path, device, written: None });
         }
     }
 }
@@ -165,5 +161,20 @@ fn has_lights(path: &str) -> bool {
         }
         HidD_FreePreparsedData(data);
         found
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn writes_on_change_and_now_and_then() {
+        let start = Instant::now();
+        let after = |ms| start + Duration::from_millis(ms);
+        assert!(is_due(None, 0, start));
+        assert!(!is_due(Some((CAPS, start)), CAPS, after(499)));
+        assert!(is_due(Some((CAPS, start)), 0, after(1)), "turning off is a change too");
+        assert!(is_due(Some((CAPS, start)), CAPS, after(500)));
     }
 }
