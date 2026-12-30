@@ -12,30 +12,41 @@ The blinking stops when you open the window with that session or press `Ctrl+Alt
 
 ## Install
 
-You need [Rust](https://rustup.rs).
+**HixOS:** `sudo pacman -Syu hixlamp`, then start HixLamp from the menu.
 
-**Windows**
+For the rest, take the file for your system from the [latest release](https://github.com/Hixenov/hixlamp/releases/latest).
+
+**Windows:** the folder has to be a permanent one, Claude Code will call the program from there. In the folder with the downloaded file:
 
 ```powershell
-.\scripts\install.ps1
+Expand-Archive hixlamp-*-windows-x86_64.zip "$env:USERPROFILE\.hixlamp" -Force
+& "$env:USERPROFILE\.hixlamp\hixlamp.exe"
 ```
 
-**HixOS:** the package `hixlamp`.
+The program isn't signed, so Windows may warn about it. If you would rather not trust a ready-made file, build it yourself, see below. To update, choose "Выход" in the menu first.
 
-**macOS (trial: tested only on a virtual Mac, not on a real keyboard)**
+**Linux with KDE Plasma:**
 
 ```sh
-./scripts/install-macos.sh
+sudo tar -C / -xzf hixlamp-*-linux-x86_64.tar.gz
 ```
 
-**Another Linux:** see `package()` in the [PKGBUILD](https://github.com/Hixenov/HixOS/blob/main/repo/hixlamp/PKGBUILD) for which file goes where. KWin answers the program only if `hixlamp.desktop` is in `/usr/share/applications` and names the full path. Without KDE the light works, but opening the window doesn't stop it.
+Then start HixLamp from the menu. KWin answers the program only if `hixlamp.desktop` is in `/usr/share/applications` and names the full path. Without KDE the light works, but opening the window doesn't stop it.
 
-Then click the key icon and choose "Подключить Claude Code". This adds hooks to `~/.claude/settings.json` and saves the previous version as `settings.before-hixlamp.json` next to it.
+**macOS (trial: tested only on a virtual Intel Mac, not on a real keyboard):** build it yourself, macOS stops unsigned programs that a browser downloaded. The file in the release is for those who know how to deal with that.
+
+### Build it yourself
+
+You need [Rust](https://rustup.rs). `.\scripts\install.ps1` on Windows and `./scripts/install-macos.sh` on a Mac build the program, put it in its folder and start it. For Linux see the [PKGBUILD](https://github.com/Hixenov/HixOS/blob/main/repo/hixlamp/PKGBUILD).
+
+### Connect Claude Code
+
+Click the key icon and choose "Подключить Claude Code". This adds hooks to `~/.claude/settings.json` and saves the previous version as `settings.before-hixlamp.json` next to it.
 
 ## Remove
 
 1. In the menu choose "Отключить Claude Code", switch off the start at sign-in, then "Выход".
-2. Delete the program's folder: `%USERPROFILE%\.hixlamp` on Windows, `~/.hixlamp` on a Mac. On HixOS remove the package and `~/.local/state/hixlamp`.
+2. Delete the program's folder: `%USERPROFILE%\.hixlamp` on Windows, `~/.hixlamp` on a Mac. On HixOS remove the package and `~/.local/state/hixlamp`; on another Linux that folder and the files named by `tar -tzf` for the archive.
 
 ## If something is off
 
@@ -43,6 +54,6 @@ On Linux and macOS `hixlamp --status` prints what the program can see: the windo
 
 ## Develop
 
-`cargo test` runs everything that needs no keyboard; GitHub runs it on all three systems. `HIXLAMP_HOME` moves the program's folder, so a trial copy doesn't see real sessions. Quit the installed copy first: only one runs at a time. See [the design](docs/design.md) (Russian).
+`cargo test` runs everything that needs no keyboard; GitHub runs it on all three systems. `HIXLAMP_HOME` moves the program's folder, so a trial copy doesn't see real sessions. Quit the installed copy first: only one runs at a time. A tag `v*` builds the files and a draft release. See [the design](docs/design.md) (Russian).
 
 The idea comes from [Caps Pulse](https://github.com/ilyamiskov/caps-pulse) for Mac. No code, design or icons were taken from it.
